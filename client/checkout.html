@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout — AgriMart</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="cart">
+    <div id="site-header"></div>
+
+    <section class="section">
+        <div class="container">
+            <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <a href="cart.html">Cart</a> <span>/</span> <span>Checkout</span></div>
+            <div id="checkout-content"></div>
+        </div>
+    </section>
+
+    <div id="site-footer"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/layout.js"></script>
+    <script>
+        let currentStep = 1;
+        let savedAddress = null;
+        let selectedPayment = "upi";
+
+        document.addEventListener("DOMContentLoaded", function() { renderCheckout(); });
+
+        function renderCheckout() {
+            const cart = getCart();
+            const content = document.getElementById("checkout-content");
+
+            if (cart.length === 0) {
+                content.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">🛒</div>
+                        <h3>Your cart is empty</h3>
+                        <p>Add some products before checking out!</p>
+                        <a href="products.html" class="btn btn-primary btn-lg">Start Shopping</a>
+                    </div>`;
+                return;
+            }
+
+            const subtotal = getCartSubtotal();
+            const couponDiscount = getCouponDiscount();
+            const deliveryFee = getDeliveryFee();
+            const tax = getTaxAmount();
+            const total = getFinalTotal();
+
+            content.innerHTML = `
+                <div class="section-head"><div><h2>Checkout</h2><p>Complete your order in a few steps</p></div></div>
+                <div class="checkout-layout">
+                    <div class="checkout-form-container">
+                        <div class="checkout-steps">
+                            <div class="checkout-step ${currentStep === 1 ? 'active' : (currentStep > 1 ? 'done' : '')}">
+                                <span class="step-num">${currentStep > 1 ? '✓' : '1'}</span> Address
+                            </div>
+                            <div class="checkout-step ${currentStep === 2 ? 'active' : (currentStep > 2 ? 'done' : '')}">
+                                <span class="step-num">${currentStep > 2 ? '✓' : '2'}</span> Delivery
+                            </div>
+                            <div class="checkout-step ${currentStep === 3 ? 'active' : (currentStep > 3 ? 'done' : '')}">
+                                <span class="step-num">${currentStep > 3 ? '✓' : '3'}</span> Summary
+                            </div>
+                            <div class="checkout-step ${currentStep === 4 ? 'active' : ''}">
+                                <span class="step-num">4</span> Payment
+                            </div>
+                        </div>
+
+                        <!-- Step 1: Address -->
+                        <div class="checkout-section ${currentStep === 1 ? 'active' : ''}">
+                            <h3 style="margin-bottom:14px;">Delivery Address</h3>
+                            <form id="address-form" onsubmit="event.preventDefault(); saveAddressAndProceed();">
+                                <div class="form-group"><label>Full Name *</label><input type="text" name="name" required placeholder="John Doe" value="${savedAddress ? savedAddress.name : ''}"></div>
+                                <div class="form-group"><label>Mobile Number *</label><input type="tel" name="phone" required placeholder="+91 98765 43210" pattern="[+0-9 ]{10,15}" value="${savedAddress ? savedAddress.phone : ''}"></div>
+                                <div class="form-group"><label>Address Line *</label><input type="text" name="address" required placeholder="House no, Street, Area" value="${savedAddress ? savedAddress.address : ''}"></div>
+                                <div class="form-row">
+                                    <div class="form-group"><label>Village / Town *</label><input type="text" name="village" required placeholder="Village" value="${savedAddress ? savedAddress.village : ''}"></div>
+                                    <div class="form-group"><label>City *</label><input type="text" name="city" required placeholder="City" value="${savedAddress ? savedAddress.city : ''}"></div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group"><label>District *</label><input type="text" name="district" required placeholder="District" value="${savedAddress ? savedAddress.district : ''}"></div>
+                                    <div class="form-group"><label>State *</label><input type="text" name="state" required placeholder="State" value="${savedAddress ? savedAddress.state : ''}"></div>
+                                </div>
+                                <div class="form-group"><label>PIN Code *</label><input type="text" name="pincode" required placeholder="431001" pattern="[0-9]{6}" value="${savedAddress ? savedAddress.pincode : ''}"></div>
+                                <button type="submit" class="btn btn-primary btn-lg btn-block">Continue to Delivery →</button>
+                            </form>
+                        </div>
+
+                        <!-- Step 2: Delivery -->
+                        <div class="checkout-section ${currentStep === 2 ? 'active' : ''}">
+                            <h3 style="margin-bottom:14px;">Delivery Details</h3>
+                            <div class="address-card selected">
+                                <div class="name">${savedAddress ? savedAddress.name + ' · ' + savedAddress.phone : ''}</div>
+                                <div class="addr">${savedAddress ? savedAddress.address + ', ' + savedAddress.village + ', ' + savedAddress.city + ', ' + savedAddress.district + ', ' + savedAddress.state + ' - ' + savedAddress.pincode : ''}</div>
+                            </div>
+                            <div style="margin:16px 0;padding:16px;background:var(--surface-alt);border-radius:var(--radius);">
+                                <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="font-weight:600;">Estimated Delivery</span><span>${new Date(Date.now() + 4*86400000).toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'short'})} - ${new Date(Date.now() + 6*86400000).toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'short'})}</span></div>
+                                <div style="display:flex;justify-content:space-between;"><span style="font-weight:600;">Delivery Fee</span><span>${deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}</span></div>
+                            </div>
+                            <p style="font-size:0.85rem;color:var(--text-dim);margin-bottom:14px;">📦 Your order will be delivered within 3-5 business days. You will receive tracking updates via SMS and email.</p>
+                            <div style="display:flex;gap:10px;">
+                                <button class="btn btn-outline" onclick="goToStep(1)">← Back</button>
+                                <button class="btn btn-primary btn-lg" style="flex:1;" onclick="goToStep(3)">Continue to Summary →</button>
+                            </div>
+                        </div>
+
+                        <!-- Step 3: Order Summary -->
+                        <div class="checkout-section ${currentStep === 3 ? 'active' : ''}">
+                            <h3 style="margin-bottom:14px;">Order Summary</h3>
+                            <div style="border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;">
+                                ${cart.map(item => {
+                                    const p = getProductById(item.id);
+                                    if (!p) return "";
+                                    return `
+                                        <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);">
+                                            <div style="font-size:1.8rem;">${p.emoji}</div>
+                                            <div style="flex:1;">
+                                                <div style="font-weight:600;font-size:0.88rem;">${p.name}</div>
+                                                <div style="font-size:0.78rem;color:var(--text-dim);">Qty: ${item.qty} × ${formatPrice(p.price)}</div>
+                                            </div>
+                                            <div style="font-weight:700;font-size:0.9rem;">${formatPrice(p.price * item.qty)}</div>
+                                        </div>
+                                    `;
+                                }).join("")}
+                            </div>
+                            <div style="margin-top:16px;">
+                                <div class="summary-row"><span>Subtotal</span><span class="value">${formatPrice(subtotal)}</span></div>
+                                ${couponDiscount > 0 ? `<div class="summary-row discount"><span>Coupon Discount</span><span class="value">−${formatPrice(couponDiscount)}</span></div>` : ''}
+                                <div class="summary-row"><span>Delivery Fee</span><span class="value">${deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}</span></div>
+                                <div class="summary-row"><span>Tax (GST 5%)</span><span class="value">${formatPrice(tax)}</span></div>
+                                <div class="summary-row total"><span>Total</span><span class="value">${formatPrice(total)}</span></div>
+                            </div>
+                            <div style="display:flex;gap:10px;margin-top:16px;">
+                                <button class="btn btn-outline" onclick="goToStep(2)">← Back</button>
+                                <button class="btn btn-primary btn-lg" style="flex:1;" onclick="goToStep(4)">Proceed to Payment →</button>
+                            </div>
+                        </div>
+
+                        <!-- Step 4: Payment -->
+                        <div class="checkout-section ${currentStep === 4 ? 'active' : ''}">
+                            <h3 style="margin-bottom:14px;">Payment Method</h3>
+                            <p style="font-size:0.85rem;color:var(--text-dim);margin-bottom:14px;">🔒 All payments are secured by Razorpay. We never store your card details, CVV, or UPI PIN.</p>
+                            <div class="payment-method-card ${selectedPayment === 'upi' ? 'selected' : ''}" onclick="selectPayment('upi')">
+                                <input type="radio" name="payment" value="upi" ${selectedPayment === 'upi' ? 'checked' : ''}>
+                                <span class="pay-icon">📱</span><label>UPI (GPay / PhonePe / Paytm)</label>
+                            </div>
+                            <div class="payment-method-card ${selectedPayment === 'card' ? 'selected' : ''}" onclick="selectPayment('card')">
+                                <input type="radio" name="payment" value="card" ${selectedPayment === 'card' ? 'checked' : ''}>
+                                <span class="pay-icon">💳</span><label>Credit / Debit Card</label>
+                            </div>
+                            <div class="payment-method-card ${selectedPayment === 'netbanking' ? 'selected' : ''}" onclick="selectPayment('netbanking')">
+                                <input type="radio" name="payment" value="netbanking" ${selectedPayment === 'netbanking' ? 'checked' : ''}>
+                                <span class="pay-icon">🏦</span><label>Net Banking</label>
+                            </div>
+                            <div class="payment-method-card ${selectedPayment === 'wallet' ? 'selected' : ''}" onclick="selectPayment('wallet')">
+                                <input type="radio" name="payment" value="wallet" ${selectedPayment === 'wallet' ? 'checked' : ''}>
+                                <span class="pay-icon">👛</span><label>Wallets (Amazon Pay, Mobikwik)</label>
+                            </div>
+                            <div class="payment-method-card ${selectedPayment === 'cod' ? 'selected' : ''}" onclick="selectPayment('cod')">
+                                <input type="radio" name="payment" value="cod" ${selectedPayment === 'cod' ? 'checked' : ''}>
+                                <span class="pay-icon">💵</span><label>Cash on Delivery</label>
+                            </div>
+                            <div style="display:flex;gap:10px;margin-top:20px;">
+                                <button class="btn btn-outline" onclick="goToStep(3)">← Back</button>
+                                <button class="btn btn-accent btn-lg" style="flex:1;" onclick="processPayment()">Pay ${formatPrice(total)} →</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Order Summary Sidebar -->
+                    <div class="cart-summary">
+                        <h3>Price Details</h3>
+                        <div class="summary-row"><span>Subtotal (${getCartCount()} items)</span><span class="value">${formatPrice(subtotal)}</span></div>
+                        ${couponDiscount > 0 ? `<div class="summary-row discount"><span>Coupon Discount</span><span class="value">−${formatPrice(couponDiscount)}</span></div>` : ''}
+                        <div class="summary-row"><span>Delivery Fee</span><span class="value">${deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}</span></div>
+                        <div class="summary-row"><span>Tax (GST 5%)</span><span class="value">${formatPrice(tax)}</span></div>
+                        <div class="summary-row total"><span>Total</span><span class="value">${formatPrice(total)}</span></div>
+                        <div style="margin-top:12px;padding:10px;background:var(--surface-alt);border-radius:var(--radius-sm);font-size:0.8rem;color:var(--primary-dark);font-weight:600;text-align:center;">
+                            💡 You save ${formatPrice(getCartSavings() + couponDiscount)} on this order!
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveAddressAndProceed() {
+            const form = document.getElementById("address-form");
+            const formData = new FormData(form);
+            savedAddress = {
+                name: formData.get("name"),
+                phone: formData.get("phone"),
+                address: formData.get("address"),
+                village: formData.get("village"),
+                city: formData.get("city"),
+                district: formData.get("district"),
+                state: formData.get("state"),
+                pincode: formData.get("pincode")
+            };
+            currentStep = 2;
+            renderCheckout();
+        }
+
+        function goToStep(step) {
+            currentStep = step;
+            renderCheckout();
+        }
+
+        function selectPayment(method) {
+            selectedPayment = method;
+            document.querySelectorAll(".payment-method-card").forEach(el => el.classList.remove("selected"));
+            event.currentTarget.classList.add("selected");
+        }
+
+        function processPayment() {
+            const order = placeOrder({
+                address: savedAddress,
+                paymentMethod: selectedPayment,
+                paymentStatus: "Paid"
+            });
+
+            // Show success
+            document.getElementById("checkout-content").innerHTML = `
+                <div class="empty-state">
+                    <div style="width:80px;height:80px;background:var(--primary-lighter);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.5rem;margin:0 auto 16px;">✅</div>
+                    <h1 style="font-size:1.8rem;color:var(--primary-dark);">Payment Successful!</h1>
+                    <p>Your order has been placed successfully. A confirmation has been sent to your email and phone.</p>
+                    <div style="background:white;border:1px solid var(--border);border-radius:var(--radius);padding:20px;max-width:400px;margin:20px auto;text-align:left;">
+                        <div class="summary-row"><span>Order ID</span><span style="font-weight:800;color:var(--primary-dark);">${order.id}</span></div>
+                        <div class="summary-row"><span>Order Date</span><span>${new Date(order.orderDate).toLocaleDateString('en-IN', {day:'numeric',month:'long',year:'numeric'})}</span></div>
+                        <div class="summary-row"><span>Items</span><span>${order.items.reduce((s,i) => s + i.qty, 0)} products</span></div>
+                        <div class="summary-row"><span>Payment</span><span style="color:var(--primary-dark);font-weight:600;">✓ ${order.paymentMethod.toUpperCase()}</span></div>
+                        <div class="summary-row total"><span>Total Paid</span><span class="value">${formatPrice(order.total)}</span></div>
+                    </div>
+                    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                        <a href="order-tracking.html?id=${order.id}" class="btn btn-primary btn-lg">Track Order</a>
+                        <a href="products.html" class="btn btn-outline btn-lg">Continue Shopping</a>
+                    </div>
+                </div>
+            `;
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    </script>
+</body>
+</html>

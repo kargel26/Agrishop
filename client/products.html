@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Browse agricultural products — seeds, fertilizers, tools, machinery, organic products and more on AgriMart.">
+    <title>Shop — AgriMart</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="shop">
+    <div id="site-header"></div>
+
+    <section class="section">
+        <div class="container">
+            <div class="breadcrumb">
+                <a href="index.html">Home</a> <span>/</span> <span>Shop</span>
+            </div>
+            <div class="section-head">
+                <div><h2>Agricultural Products</h2><p id="result-count">Browse all products</p></div>
+            </div>
+
+            <div class="shop-layout">
+                <!-- Filters Sidebar -->
+                <aside class="filters-sidebar" id="filters-sidebar">
+                    <div class="filter-group">
+                        <h4>Categories</h4>
+                        <div id="filter-categories"></div>
+                    </div>
+                    <div class="filter-group">
+                        <h4>Brand</h4>
+                        <div id="filter-brands"></div>
+                    </div>
+                    <div class="filter-group">
+                        <h4>Price Range</h4>
+                        <div class="price-range">
+                            <input type="range" id="price-range" min="0" max="50000" step="500" value="50000" oninput="document.getElementById('price-max-display').textContent = formatPrice(this.value);">
+                            <div class="price-range-labels">
+                                <span>₹0</span>
+                                <span id="price-max-display">₹50,000</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="filter-group">
+                        <h4>Rating</h4>
+                        <label class="filter-option"><input type="radio" name="rating" value="0" checked> All Ratings</label>
+                        <label class="filter-option"><input type="radio" name="rating" value="4.5"> ★ 4.5 & above</label>
+                        <label class="filter-option"><input type="radio" name="rating" value="4"> ★ 4.0 & above</label>
+                        <label class="filter-option"><input type="radio" name="rating" value="3"> ★ 3.0 & above</label>
+                    </div>
+                    <div class="filter-group">
+                        <h4>Availability</h4>
+                        <label class="filter-option"><input type="checkbox" id="filter-instock"> In Stock Only</label>
+                    </div>
+                    <div class="filter-group">
+                        <h4>Special</h4>
+                        <label class="filter-option"><input type="checkbox" id="filter-organic"> Organic Products</label>
+                        <label class="filter-option"><input type="checkbox" id="filter-discount"> On Discount</label>
+                    </div>
+                    <button class="filter-clear-btn" onclick="clearFilters()">Clear All Filters</button>
+                </aside>
+
+                <!-- Products -->
+                <div>
+                    <div class="shop-toolbar">
+                        <button class="filter-toggle-mobile" onclick="document.getElementById('filters-sidebar').classList.toggle('show')">⚙️ Filters</button>
+                        <p id="product-count-text"></p>
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <label style="font-size:0.85rem;color:var(--text-dim);font-weight:600;">Sort by:</label>
+                            <select id="sort-select" onchange="renderProducts()">
+                                <option value="popular">Popularity</option>
+                                <option value="price-low">Price: Low to High</option>
+                                <option value="price-high">Price: High to Low</option>
+                                <option value="rating">Rating</option>
+                                <option value="discount">Discount</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="product-grid" id="product-grid"></div>
+                    <div id="pagination"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="site-footer"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/layout.js"></script>
+    <script>
+        let activeCategory = "all";
+        let activeBrand = "all";
+        let currentPage = 1;
+        const PRODUCTS_PER_PAGE = 9;
+
+        document.addEventListener("DOMContentLoaded", function() {
+            const params = new URLSearchParams(window.location.search);
+            const cat = params.get("cat");
+            if (cat) activeCategory = cat;
+            const q = params.get("q");
+            if (q) document.getElementById("search-input").value = q;
+
+            renderFilters();
+            renderProducts();
+
+            // Listen for filter changes
+            document.getElementById("price-range").addEventListener("input", () => { currentPage = 1; renderProducts(); });
+            document.getElementById("filter-instock").addEventListener("change", () => { currentPage = 1; renderProducts(); });
+            document.getElementById("filter-organic").addEventListener("change", () => { currentPage = 1; renderProducts(); });
+            document.getElementById("filter-discount").addEventListener("change", () => { currentPage = 1; renderProducts(); });
+            document.querySelectorAll('input[name="rating"]').forEach(r => r.addEventListener("change", () => { currentPage = 1; renderProducts(); }));
+        });
+
+        function renderFilters() {
+            // Categories
+            document.getElementById("filter-categories").innerHTML = `
+                <label class="filter-option"><input type="radio" name="cat" value="all" ${activeCategory === 'all' ? 'checked' : ''} onchange="setCategory('all')"> All Categories</label>
+                ${CATEGORIES.map(c => `
+                    <label class="filter-option"><input type="radio" name="cat" value="${c.id}" ${activeCategory === c.id ? 'checked' : ''} onchange="setCategory('${c.id}')"> ${c.label}</label>
+                `).join("")}
+            `;
+
+            // Brands
+            const brands = [...new Set(PRODUCTS.map(p => p.brand))];
+            document.getElementById("filter-brands").innerHTML = `
+                <label class="filter-option"><input type="radio" name="brand" value="all" checked onchange="setBrand('all')"> All Brands</label>
+                ${brands.map(b => `
+                    <label class="filter-option"><input type="radio" name="brand" value="${b}" onchange="setBrand('${b}')"> ${b}</label>
+                `).join("")}
+            `;
+        }
+
+        function setCategory(cat) { activeCategory = cat; currentPage = 1; renderProducts(); }
+        function setBrand(brand) { activeBrand = brand; currentPage = 1; renderProducts(); }
+
+        function getFilteredProducts() {
+            const params = new URLSearchParams(window.location.search);
+            const q = params.get("q");
+            let products = [...PRODUCTS];
+
+            if (q) {
+                const query = q.toLowerCase();
+                products = products.filter(p =>
+                    p.name.toLowerCase().includes(query) ||
+                    p.brand.toLowerCase().includes(query) ||
+                    p.categoryName.toLowerCase().includes(query) ||
+                    p.cropType.toLowerCase().includes(query) ||
+                    p.sellerName.toLowerCase().includes(query)
+                );
+            }
+
+            if (activeCategory !== "all") products = products.filter(p => p.category === activeCategory);
+            if (activeBrand !== "all") products = products.filter(p => p.brand === activeBrand);
+
+            const maxPrice = parseInt(document.getElementById("price-range").value);
+            products = products.filter(p => p.price <= maxPrice);
+
+            const ratingFilter = parseFloat(document.querySelector('input[name="rating"]:checked').value);
+            if (ratingFilter > 0) products = products.filter(p => p.rating >= ratingFilter);
+
+            if (document.getElementById("filter-instock").checked) products = products.filter(p => p.stock > 0);
+            if (document.getElementById("filter-organic").checked) products = products.filter(p => p.isOrganic);
+            if (document.getElementById("filter-discount").checked) products = products.filter(p => p.mrp > p.price);
+
+            // Sort
+            const sort = document.getElementById("sort-select").value;
+            if (sort === "price-low") products.sort((a, b) => a.price - b.price);
+            else if (sort === "price-high") products.sort((a, b) => b.price - a.price);
+            else if (sort === "rating") products.sort((a, b) => b.rating - a.rating);
+            else if (sort === "discount") products.sort((a, b) => getDiscountPercent(b.price, b.mrp) - getDiscountPercent(a.price, a.mrp));
+
+            return products;
+        }
+
+        function renderProducts() {
+            const allFiltered = getFilteredProducts();
+            const totalPages = Math.ceil(allFiltered.length / PRODUCTS_PER_PAGE);
+            if (currentPage > totalPages) currentPage = 1;
+            const start = (currentPage - 1) * PRODUCTS_PER_PAGE;
+            const products = allFiltered.slice(start, start + PRODUCTS_PER_PAGE);
+
+            document.getElementById("product-count-text").textContent = `Showing ${products.length} of ${allFiltered.length} products`;
+            document.getElementById("result-count").textContent = `${allFiltered.length} products found`;
+
+            const grid = document.getElementById("product-grid");
+            if (products.length === 0) {
+                grid.innerHTML = `<div style="grid-column:1/-1;" class="empty-state">
+                    <div class="icon">🌾</div>
+                    <h3>No products found</h3>
+                    <p>Try adjusting your filters or search terms</p>
+                    <button class="btn btn-primary" onclick="clearFilters()">Clear Filters</button>
+                </div>`;
+                document.getElementById("pagination").innerHTML = "";
+                return;
+            }
+
+            grid.innerHTML = products.map(p => renderProductCard(p)).join("");
+
+            // Pagination
+            const paginationEl = document.getElementById("pagination");
+            if (totalPages <= 1) { paginationEl.innerHTML = ""; return; }
+            let pagHtml = "";
+            pagHtml += `<button ${currentPage === 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})">←</button>`;
+            for (let i = 1; i <= totalPages; i++) {
+                pagHtml += `<button class="${i === currentPage ? 'active' : ''}" onclick="goToPage(${i})">${i}</button>`;
+            }
+            pagHtml += `<button ${currentPage === totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})">→</button>`;
+            paginationEl.innerHTML = `<div class="pagination">${pagHtml}</div>`;
+        }
+
+        function goToPage(page) {
+            currentPage = page;
+            renderProducts();
+            window.scrollTo({ top: 200, behavior: "smooth" });
+        }
+
+        function clearFilters() {
+            activeCategory = "all";
+            activeBrand = "all";
+            currentPage = 1;
+            document.getElementById("price-range").value = 50000;
+            document.getElementById("price-max-display").textContent = "₹50,000";
+            document.getElementById("filter-instock").checked = false;
+            document.getElementById("filter-organic").checked = false;
+            document.getElementById("filter-discount").checked = false;
+            document.querySelector('input[name="rating"][value="0"]').checked = true;
+            // Reset URL
+            window.history.pushState({}, "", "products.html");
+            renderFilters();
+            renderProducts();
+        }
+
+        function renderProductCard(p) {
+            const discount = getDiscountPercent(p.price, p.mrp);
+            const inStock = p.stock > 0;
+            const wished = isInWishlist(p.id);
+            return `
+                <div class="product-card">
+                    <div class="product-badge">
+                        ${discount > 0 ? `<span class="badge-tag badge-discount">${discount}% OFF</span>` : ''}
+                        ${p.isOrganic ? `<span class="badge-tag badge-organic">Organic</span>` : ''}
+                        ${!inStock ? `<span class="badge-tag badge-out-stock">Out of Stock</span>` : ''}
+                    </div>
+                    <div class="wishlist-btn ${wished ? 'active' : ''}" onclick="toggleWishlist(${p.id}); event.preventDefault();">${wished ? '❤️' : '🤍'}</div>
+                    <a href="product-detail.html?id=${p.id}" class="product-card-img">${p.emoji}</a>
+                    <div class="product-card-body">
+                        <span class="product-card-brand">${p.brand}</span>
+                        <h3><a href="product-detail.html?id=${p.id}">${p.name}</a></h3>
+                        <div class="product-card-rating">
+                            <span class="rating-stars">${renderStars(p.rating)}</span>
+                            <span class="rating-count">${p.rating} (${p.reviewCount})</span>
+                        </div>
+                        <div class="product-card-price">
+                            <span class="price-current">${formatPrice(p.price)}</span>
+                            <span class="price-old">${formatPrice(p.mrp)}</span>
+                        </div>
+                        <div style="font-size:0.75rem;color:var(--text-dim);">per ${p.unit}</div>
+                        <div class="product-card-stock ${inStock ? '' : 'out'}">${inStock ? 'In Stock' : 'Out of Stock'}</div>
+                        <div class="product-card-actions">
+                            <button class="btn btn-primary btn-sm" onclick="addToCart(${p.id})" ${!inStock ? 'disabled' : ''}>Add to Cart</button>
+                            <a href="product-detail.html?id=${p.id}" class="btn btn-outline btn-sm">View</a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>

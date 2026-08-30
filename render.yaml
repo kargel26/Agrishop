@@ -1,0 +1,28 @@
+# Render.com Blueprint — AgriMart Deployment
+# This file lets Render auto-detect and deploy your app
+services:
+  - type: web
+    name: agrimart
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run seed
+    startCommand: node server/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PORT
+        value: 10000
+      - key: DB_PATH
+        value: ./data/agrimart.db
+      - key: CLIENT_URL
+        value: https://agrimart.onrender.com
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+    disk:
+      name: agrimart-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1

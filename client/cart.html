@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Cart — AgriMart</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="cart">
+    <div id="site-header"></div>
+
+    <section class="section">
+        <div class="container">
+            <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Cart</span></div>
+            <div class="section-head">
+                <div><h2>Shopping Cart</h2><p id="cart-item-count"></p></div>
+            </div>
+            <div id="cart-content"></div>
+        </div>
+    </section>
+
+    <div id="site-footer"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/layout.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function() { renderCart(); });
+
+        function renderCart() {
+            const cart = getCart();
+            const content = document.getElementById("cart-content");
+
+            if (cart.length === 0) {
+                content.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">🛒</div>
+                        <h3>Your cart is empty</h3>
+                        <p>Looks like you haven't added any products yet. Start shopping for quality agricultural products!</p>
+                        <a href="products.html" class="btn btn-primary btn-lg">Start Shopping</a>
+                    </div>`;
+                document.getElementById("cart-item-count").textContent = "";
+                return;
+            }
+
+            document.getElementById("cart-item-count").textContent = `${cart.length} item(s) in your cart`;
+            const subtotal = getCartSubtotal();
+            const savings = getCartSavings();
+            const couponDiscount = getCouponDiscount();
+            const deliveryFee = getDeliveryFee();
+            const tax = getTaxAmount();
+            const total = getFinalTotal();
+            const appliedCoupon = getAppliedCoupon();
+
+            content.innerHTML = `
+                <div class="cart-layout">
+                    <div class="cart-items-container">
+                        ${cart.map(item => {
+                            const p = getProductById(item.id);
+                            if (!p) return "";
+                            const itemTotal = p.price * item.qty;
+                            const itemSavings = (p.mrp - p.price) * item.qty;
+                            return `
+                                <div class="cart-item">
+                                    <div class="cart-item-img">${p.emoji}</div>
+                                    <div class="cart-item-info">
+                                        <span class="brand">${p.brand}</span>
+                                        <h4><a href="product-detail.html?id=${p.id}">${p.name}</a></h4>
+                                        <span class="seller">Seller: ${p.sellerName}</span>
+                                        <div style="font-size:0.78rem;color:var(--text-dim);margin-top:2px;">per ${p.unit}</div>
+                                    </div>
+                                    <div class="cart-item-price-col">
+                                        <div class="price">${formatPrice(itemTotal)}</div>
+                                        <div class="old">${formatPrice(p.mrp * item.qty)}</div>
+                                    </div>
+                                    <div class="cart-item-qty">
+                                        <button onclick="changeItemQty(${p.id}, ${item.qty - 1})">−</button>
+                                        <span>${item.qty}</span>
+                                        <button onclick="changeItemQty(${p.id}, ${item.qty + 1})">+</button>
+                                    </div>
+                                    <div style="font-size:0.78rem;color:var(--primary-dark);font-weight:600;">Save ${formatPrice(itemSavings)}</div>
+                                    <div class="cart-item-actions">
+                                        <button class="remove" onclick="removeItem(${p.id})">🗑 Remove</button>
+                                        <button onclick="moveToWishlist(${p.id})">❤️ Wishlist</button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join("")}
+                        <div style="padding:16px 20px;display:flex;justify-content:space-between;">
+                            <a href="products.html" class="btn btn-outline">← Continue Shopping</a>
+                            <button class="btn btn-ghost" onclick="clearCartAndRender()">Clear Cart</button>
+                        </div>
+                    </div>
+
+                    <div class="cart-summary">
+                        <h3>Order Summary</h3>
+
+                        ${appliedCoupon ? `
+                            <div class="coupon-applied">
+                                <span>✓ Coupon <strong>${appliedCoupon.code}</strong> applied</span>
+                                <button onclick="removeCouponAndRender()" style="background:none;border:none;color:var(--danger);font-weight:600;cursor:pointer;font-size:0.82rem;">Remove</button>
+                            </div>
+                        ` : `
+                            <div class="coupon-input">
+                                <input type="text" id="coupon-code" placeholder="Enter coupon code">
+                                <button class="btn btn-outline btn-sm" onclick="applyCouponFromInput()">Apply</button>
+                            </div>
+                            <div style="font-size:0.78rem;color:var(--text-dim);margin-bottom:12px;">
+                                Try: AGRI10, FARM20, FLAT100, ORGANIC15
+                            </div>
+                        `}
+
+                        <div class="summary-row">
+                            <span>Subtotal (${getCartCount()} items)</span>
+                            <span class="value">${formatPrice(subtotal)}</span>
+                        </div>
+                        ${savings > 0 ? `<div class="summary-row discount"><span>Product Savings</span><span class="value">−${formatPrice(savings)}</span></div>` : ''}
+                        ${couponDiscount > 0 ? `<div class="summary-row discount"><span>Coupon Discount</span><span class="value">−${formatPrice(couponDiscount)}</span></div>` : ''}
+                        <div class="summary-row">
+                            <span>Delivery Fee</span>
+                            <span class="value">${deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}</span>
+                        </div>
+                        <div class="summary-row">
+                            <span>Tax (GST 5%)</span>
+                            <span class="value">${formatPrice(tax)}</span>
+                        </div>
+                        <div class="summary-row total">
+                            <span>Total Amount</span>
+                            <span class="value">${formatPrice(total)}</span>
+                        </div>
+                        ${deliveryFee > 0 ? `<div style="font-size:0.8rem;color:var(--accent);font-weight:600;text-align:center;margin:8px 0;">Add ${formatPrice(FREE_DELIVERY_THRESHOLD - (subtotal - couponDiscount))} more for FREE delivery! 🚚</div>` : `<div style="font-size:0.8rem;color:var(--primary-dark);font-weight:600;text-align:center;margin:8px 0;">🎉 You got FREE delivery!</div>`}
+                        <a href="checkout.html" class="btn btn-primary btn-block" style="margin-top:12px;">Proceed to Checkout →</a>
+                    </div>
+                </div>
+            `;
+        }
+
+        function changeItemQty(productId, newQty) {
+            if (newQty <= 0) { removeItem(productId); return; }
+            updateCartQty(productId, newQty);
+            renderCart();
+        }
+
+        function removeItem(productId) {
+            removeFromCart(productId);
+            renderCart();
+            showToast("Item removed from cart");
+        }
+
+        function moveToWishlist(productId) {
+            toggleWishlist(productId);
+            removeFromCart(productId);
+            renderCart();
+        }
+
+        function clearCartAndRender() {
+            clearCart();
+            renderCart();
+        }
+
+        function applyCouponFromInput() {
+            const code = document.getElementById("coupon-code").value;
+            if (applyCoupon(code)) renderCart();
+        }
+
+        function removeCouponAndRender() {
+            removeCoupon();
+            renderCart();
+        }
+    </script>
+</body>
+</html>

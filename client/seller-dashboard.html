@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seller Panel — AgriMart</title>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .panel-body { display: flex; min-height: 100vh; background: var(--bg); }
+        .panel-sidebar {
+            width: 260px; background: #142a1a; color: #8da896;
+            display: flex; flex-direction: column; flex-shrink: 0;
+            position: sticky; top: 0; height: 100vh; overflow-y: auto;
+        }
+        .panel-logo {
+            padding: 20px; font-size: 1.3rem; font-weight: 800; color: #4ca66a;
+            display: flex; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .panel-nav { padding: 10px 0; flex: 1; }
+        .panel-nav-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 12px 20px; font-size: 0.9rem; font-weight: 600;
+            color: #8da896; cursor: pointer; transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+        .panel-nav-item:hover { background: rgba(255,255,255,0.04); color: white; }
+        .panel-nav-item.active { background: rgba(76,166,106,0.15); color: #4ca66a; border-left-color: #4ca66a; }
+        .panel-logout { padding: 16px 20px; border-top: 1px solid rgba(255,255,255,0.08); }
+        .panel-logout button { width: 100%; padding: 10px; background: rgba(211,47,47,0.15); border: none; border-radius: 6px; color: #ef5350; font-weight: 600; cursor: pointer; }
+        .panel-logout button:hover { background: rgba(211,47,47,0.25); }
+        .panel-main { flex: 1; padding: 24px; overflow-x: auto; }
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+        .panel-header h1 { font-size: 1.6rem; }
+        .panel-header .user-info { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--text-dim); }
+        .panel-header .avatar { width: 36px; height: 36px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; }
+        .panel-login-screen { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(135deg, #142a1a, #1d5c30); padding: 20px; }
+        .panel-login-box { background: white; border-radius: var(--radius-lg); padding: 40px; width: 100%; max-width: 400px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        .panel-login-box .icon { text-align: center; font-size: 3rem; margin-bottom: 10px; }
+        .panel-login-box h2 { text-align: center; margin-bottom: 6px; color: var(--primary-dark); }
+        .panel-login-box p.desc { text-align: center; color: var(--text-dim); font-size: 0.9rem; margin-bottom: 24px; }
+        .panel-login-box .demo-creds { background: var(--surface-alt); border-radius: var(--radius); padding: 12px; font-size: 0.8rem; color: var(--text-dim); margin-top: 16px; text-align: center; }
+        .panel-login-box .demo-creds strong { color: var(--primary-dark); }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 500; align-items: center; justify-content: center; padding: 20px; }
+        .modal-overlay.show { display: flex; }
+        .modal-box { background: white; border-radius: var(--radius-lg); padding: 30px; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; }
+        .modal-box h3 { margin-bottom: 20px; }
+        .modal-close { float: right; cursor: pointer; font-size: 1.5rem; color: var(--text-dim); border: none; background: none; }
+        .action-btn { padding: 4px 10px; border: none; border-radius: 4px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin-right: 4px; }
+        .action-btn.edit { background: #e3f2fd; color: #1976d2; }
+        .action-btn.delete { background: #ffebee; color: #d32f2f; }
+        .action-btn.view { background: var(--surface-alt); color: var(--text-dim); }
+        .action-btn.ship { background: #e8f5e9; color: #2e7d32; }
+        @media (max-width: 800px) { .panel-sidebar { display: none; } .panel-main { padding: 16px; } }
+    </style>
+</head>
+<body>
+    <div id="panel-root"></div>
+
+    <script src="js/app.js"></script>
+    <script>
+        /* ===== Seller Panel — Standalone ===== */
+        let sellerLoggedIn = false;
+        let sellerSection = "dashboard";
+
+        try {
+            const u = JSON.parse(localStorage.getItem("agrimart_seller") || "null");
+            if (u && u.role === "seller") sellerLoggedIn = true;
+        } catch(e) {}
+
+        function sellerLogin() {
+            const email = document.getElementById("seller-email").value;
+            const pass = document.getElementById("seller-pass").value;
+            if (!email || !pass) { showToast("Please fill all fields", "error"); return; }
+            localStorage.setItem("agrimart_seller", JSON.stringify({ email, name: "GreenGrow Agro", role: "seller", sellerId: 1 }));
+            sellerLoggedIn = true;
+            renderSellerPanel();
+        }
+
+        function sellerLogout() {
+            localStorage.removeItem("agrimart_seller");
+            sellerLoggedIn = false;
+            renderSellerPanel();
+        }
+
+        function renderSellerPanel() {
+            const root = document.getElementById("panel-root");
+            if (!sellerLoggedIn) { root.innerHTML = renderLoginScreen(); return; }
+            root.innerHTML = renderPanelLayout();
+            renderSection(sellerSection);
+        }
+
+        function renderLoginScreen() {
+            return `
+            <div class="panel-login-screen">
+                <div class="panel-login-box">
+                    <div class="icon">🏪</div>
+                    <h2>Seller Panel Login</h2>
+                    <p class="desc">AgriMart Seller Dashboard — Manage your products & orders</p>
+                    <form onsubmit="event.preventDefault(); sellerLogin();">
+                        <div class="form-group"><label>Email Address</label><input type="email" id="seller-email" required placeholder="seller@agrimart.in"></div>
+                        <div class="form-group"><label>Password</label><input type="password" id="seller-pass" required placeholder="Enter password"></div>
+                        <button type="submit" class="btn btn-primary btn-lg btn-block">Login to Seller Panel</button>
+                    </form>
+                    <div class="demo-creds">
+                        Demo: <strong>seller@agrimart.in</strong> / <strong>seller123</strong><br>
+                        <button class="btn btn-outline btn-sm" style="margin-top:8px;" onclick="document.getElementById('seller-email').value='seller@agrimart.in';document.getElementById('seller-pass').value='seller123';">Auto-fill demo</button>
+                    </div>
+                    <p style="text-align:center;margin-top:14px;font-size:0.82rem;"><a href="auth.html" style="color:var(--primary);font-weight:600;">← Back to main site</a> · <a href="#" style="color:var(--info);" onclick="showToast('Registration form sent!','info');return false;">Register as new seller</a></p>
+                </div>
+            </div>`;
+        }
+
+        function renderPanelLayout() {
+            return `
+            <div class="panel-body">
+                <aside class="panel-sidebar">
+                    <div class="panel-logo">🏪 AgriMart Seller</div>
+                    <nav class="panel-nav">
+                        <a class="panel-nav-item ${sellerSection==='dashboard'?'active':''}" onclick="navTo('dashboard')">📊 Dashboard</a>
+                        <a class="panel-nav-item ${sellerSection==='products'?'active':''}" onclick="navTo('products')">📦 My Products</a>
+                        <a class="panel-nav-item ${sellerSection==='add-product'?'active':''}" onclick="navTo('add-product')">➕ Add Product</a>
+                        <a class="panel-nav-item ${sellerSection==='orders'?'active':''}" onclick="navTo('orders')">🛒 Orders</a>
+                        <a class="panel-nav-item ${sellerSection==='analytics'?'active':''}" onclick="navTo('analytics')">📈 Sales Analytics</a>
+                        <a class="panel-nav-item ${sellerSection==='earnings'?'active':''}" onclick="navTo('earnings')">💰 Earnings</a>
+                        <a class="panel-nav-item ${sellerSection==='customers'?'active':''}" onclick="navTo('customers')">👥 Customers</a>
+                        <a class="panel-nav-item ${sellerSection==='reviews'?'active':''}" onclick="navTo('reviews')">⭐ Reviews</a>
+                        <a class="panel-nav-item ${sellerSection==='coupons'?'active':''}" onclick="navTo('coupons')">🏷️ Coupons</a>
+                        <a class="panel-nav-item ${sellerSection==='profile'?'active':''}" onclick="navTo('profile')">👤 Profile</a>
+                    </nav>
+                    <div class="panel-logout">
+                        <button onclick="sellerLogout()">🚪 Logout</button>
+                    </div>
+                </aside>
+                <div class="panel-main">
+                    <div class="panel-header">
+                        <h1 id="panel-title">Dashboard</h1>
+                        <div class="user-info">
+                            <span>GreenGrow Agro</span>
+                            <div class="avatar">G</div>
+                        </div>
+                    </div>
+                    <div id="panel-content"></div>
+                </div>
+            </div>`;
+        }
+
+        function navTo(section) {
+            sellerSection = section;
+            document.querySelectorAll(".panel-nav-item").forEach(el => el.classList.remove("active"));
+            event.target.classList.add("active");
+            const titles = { dashboard:"Dashboard", products:"My Products", "add-product":"Add New Product",
+                orders:"Order Management", analytics:"Sales Analytics", earnings:"Earnings & Payouts",
+                customers:"Customers", reviews:"Customer Reviews", coupons:"My Coupons", profile:"Seller Profile" };
+            document.getElementById("panel-title").textContent = titles[section] || section;
+            renderSection(section);
+        }
+
+        function renderSection(section) {
+            const el = document.getElementById("panel-content");
+            const sellerProducts = PRODUCTS.filter(p => p.sellerId === 1);
+            const orders = getOrders();
+
+            if (section === "dashboard") {
+                el.innerHTML = `
+                    <div class="dash-cards">
+                        <div class="dash-card"><span class="icon">📦</span><div class="label">Total Products</div><div class="value">${sellerProducts.length}</div><div class="change up">↑ 3 new</div></div>
+                        <div class="dash-card"><span class="icon">🛒</span><div class="label">Total Orders</div><div class="value">${orders.length+87}</div><div class="change up">↑ 12 this week</div></div>
+                        <div class="dash-card"><span class="icon">💰</span><div class="label">Total Sales</div><div class="value">${formatPrice(342000)}</div><div class="change up">↑ 18%</div></div>
+                        <div class="dash-card"><span class="icon">⏳</span><div class="label">Pending Orders</div><div class="value">7</div><div class="change down">Needs action</div></div>
+                        <div class="dash-card"><span class="icon">💸</span><div class="label">Earnings</div><div class="value">${formatPrice(285000)}</div><div class="change up">After fees</div></div>
+                        <div class="dash-card"><span class="icon">⚠️</span><div class="label">Low Stock</div><div class="value">${sellerProducts.filter(p=>p.stock<20).length}</div><div class="change down">Restock</div></div>
+                    </div>
+                    <div class="chart-container">
+                        <h3 style="font-size:1rem;margin-bottom:10px;">Monthly Sales</h3>
+                        <div class="chart-bars">
+                            ${[30,40,35,55,50,70,85].map((h,i)=>{const m=['Jan','Feb','Mar','Apr','May','Jun','Jul'];return `<div class="chart-bar-group"><div class="chart-bar" style="height:${h}%"></div><div class="label">${m[i]}</div></div>`;}).join("")}
+                        </div>
+                    </div>
+                    <div class="dash-table">
+                        <h3>Recent Orders</h3>
+                        <table class="data-table">
+                            <thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+                            <tbody>
+                                <tr><td>AM3240001</td><td>Rajesh Kumar</td><td>High Yield Rice Seeds</td><td>2</td><td style="font-weight:700;">${formatPrice(960)}</td><td><span class="status-pill status-confirmed">Processing</span></td><td><button class="action-btn ship" onclick="this.closest('tr').querySelector('.status-pill').className='status-pill status-shipped';this.closest('tr').querySelector('.status-pill').textContent='Shipped';this.remove();showToast('Order marked as shipped','success')">Ship Now</button></td></tr>
+                                <tr><td>AM3240002</td><td>Sneha Reddy</td><td>Vegetable Seeds Pack</td><td>1</td><td style="font-weight:700;">${formatPrice(399)}</td><td><span class="status-pill status-shipped">Shipped</span></td><td><button class="action-btn view">Track</button></td></tr>
+                                <tr><td>AM3240003</td><td>Arjun Singh</td><td>High Yield Rice Seeds</td><td>5</td><td style="font-weight:700;">${formatPrice(2400)}</td><td><span class="status-pill status-delivered">Delivered</span></td><td>—</td></tr>
+                                <tr><td>AM3240004</td><td>Mahesh Patel</td><td>Vegetable Seeds Pack</td><td>3</td><td style="font-weight:700;">${formatPrice(1197)}</td><td><span class="status-pill status-pending">Pending</span></td><td><button class="action-btn ship" onclick="this.closest('tr').querySelector('.status-pill').className='status-pill status-confirmed';this.closest('tr').querySelector('.status-pill').textContent='Processing';this.remove();showToast('Order accepted','success')">Accept</button></td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "products") {
+                el.innerHTML = `
+                    <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+                        <p style="color:var(--text-dim);font-size:0.9rem;">Your listed products</p>
+                        <button class="btn btn-primary" onclick="navTo('add-product');document.querySelectorAll('.panel-nav-item')[2].click();">+ Add Product</button>
+                    </div>
+                    <div class="dash-table">
+                        <table class="data-table">
+                            <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>MRP</th><th>Stock</th><th>Rating</th><th>Actions</th></tr></thead>
+                            <tbody>
+                                ${sellerProducts.map(p=>`<tr id="sprod-${p.id}">
+                                    <td style="font-weight:600;">${p.emoji} ${p.name}</td>
+                                    <td>${p.categoryName}</td>
+                                    <td style="font-weight:700;">${formatPrice(p.price)}</td>
+                                    <td>${formatPrice(p.mrp)}</td>
+                                    <td><span class="${p.stock<20?'status-pill status-cancelled':'status-pill status-delivered'}">${p.stock}</span></td>
+                                    <td>⭐ ${p.rating}</td>
+                                    <td><button class="action-btn edit" onclick="openEditModal(${p.id})">Edit</button> <button class="action-btn delete" onclick="deleteSellerProduct(${p.id})">Delete</button></td>
+                                </tr>`).join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="modal-overlay" id="edit-modal">
+                        <div class="modal-box">
+                            <button class="modal-close" onclick="document.getElementById('edit-modal').classList.remove('show')">✕</button>
+                            <h3>Edit Product</h3>
+                            <form onsubmit="event.preventDefault(); showToast('Product updated! (Demo)','success'); document.getElementById('edit-modal').classList.remove('show');">
+                                <div class="form-group"><label>Product Name</label><input type="text" id="edit-name"></div>
+                                <div class="form-row">
+                                    <div class="form-group"><label>Price (₹)</label><input type="number" id="edit-price"></div>
+                                    <div class="form-group"><label>Stock</label><input type="number" id="edit-stock"></div>
+                                </div>
+                                <div class="form-group"><label>Description</label><textarea id="edit-desc" rows="3"></textarea></div>
+                                <button type="submit" class="btn btn-primary btn-lg btn-block">Update Product</button>
+                            </form>
+                        </div>
+                    </div>`;
+            }
+            else if (section === "add-product") {
+                el.innerHTML = `
+                    <div class="checkout-form-container" style="max-width:650px;">
+                        <form onsubmit="event.preventDefault(); showToast('Product added successfully! (Demo)','success'); this.reset();">
+                            <div class="form-group"><label>Product Name *</label><input type="text" required placeholder="e.g. Hybrid Wheat Seeds"></div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Brand *</label><input type="text" required placeholder="Your brand name"></div>
+                                <div class="form-group"><label>Category *</label>
+                                    <select>${CATEGORIES.map(c=>`<option value="${c.id}">${c.label}</option>`).join("")}</select>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Price (₹) *</label><input type="number" required placeholder="Selling price"></div>
+                                <div class="form-group"><label>MRP (₹) *</label><input type="number" required placeholder="Maximum retail price"></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Stock Quantity *</label><input type="number" required placeholder="Available units"></div>
+                                <div class="form-group"><label>Unit *</label><input type="text" required placeholder="e.g. 5 kg bag"></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Crop Type</label><input type="text" placeholder="e.g. Rice"></div>
+                                <div class="form-group"><label>Suitable Crops</label><input type="text" placeholder="e.g. Rice, Wheat"></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Application Method</label><input type="text" placeholder="e.g. Soil application"></div>
+                                <div class="form-group"><label>Dosage</label><input type="text" placeholder="e.g. 20 kg per acre"></div>
+                            </div>
+                            <div class="form-group"><label>Composition</label><input type="text" placeholder="e.g. NPK 19-19-19"></div>
+                            <div class="form-group"><label>Certification</label><input type="text" placeholder="e.g. NPOP Certified"></div>
+                            <div class="form-group"><label>Product Description *</label><textarea required rows="4" placeholder="Detailed product description..."></textarea></div>
+                            <div class="form-group"><label>Product Image</label><input type="file" accept="image/*" style="padding:8px;border:2px dashed var(--border);"></div>
+                            <label style="font-size:0.85rem;display:flex;align-items:center;gap:6px;margin-bottom:14px;"><input type="checkbox"> This is an organic product</label>
+                            <button type="submit" class="btn btn-primary btn-lg btn-block">Add Product</button>
+                        </form>
+                    </div>`;
+            }
+            else if (section === "orders") {
+                el.innerHTML = `
+                    <p style="color:var(--text-dim);margin-bottom:16px;">Manage customer orders for your products</p>
+                    <div class="dash-table">
+                        <table class="data-table">
+                            <thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Amount</th><th>Status</th><th>Update Status</th></tr></thead>
+                            <tbody>
+                                <tr><td>AM3240001</td><td>Rajesh Kumar</td><td>High Yield Rice Seeds</td><td>2</td><td style="font-weight:700;">${formatPrice(960)}</td><td><span class="status-pill status-confirmed">Processing</span></td><td><select onchange="updateOrderStatus(this)" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;"><option>Processing</option><option>Shipped</option><option>Delivered</option></select></td></tr>
+                                <tr><td>AM3240002</td><td>Sneha Reddy</td><td>Vegetable Seeds Pack</td><td>1</td><td style="font-weight:700;">${formatPrice(399)}</td><td><span class="status-pill status-shipped">Shipped</span></td><td><select onchange="updateOrderStatus(this)" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;"><option>Shipped</option><option>Delivered</option></select></td></tr>
+                                <tr><td>AM3240003</td><td>Arjun Singh</td><td>High Yield Rice Seeds</td><td>5</td><td style="font-weight:700;">${formatPrice(2400)}</td><td><span class="status-pill status-delivered">Delivered</span></td><td>—</td></tr>
+                                <tr><td>AM3240004</td><td>Mahesh Patel</td><td>Vegetable Seeds Pack</td><td>3</td><td style="font-weight:700;">${formatPrice(1197)}</td><td><span class="status-pill status-pending">Pending</span></td><td><select onchange="updateOrderStatus(this)" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;"><option>Pending</option><option>Processing</option><option>Shipped</option></select></td></tr>
+                                <tr><td>AM3240005</td><td>Kiran Desai</td><td>High Yield Rice Seeds</td><td>10</td><td style="font-weight:700;">${formatPrice(4800)}</td><td><span class="status-pill status-delivered">Delivered</span></td><td>—</td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "analytics") {
+                el.innerHTML = `
+                    <div class="dash-cards">
+                        <div class="dash-card"><span class="icon">📈</span><div class="label">This Month</div><div class="value">${formatPrice(85000)}</div><div class="change up">↑ 18%</div></div>
+                        <div class="dash-card"><span class="icon">📦</span><div class="label">Units Sold</div><div class="value">420</div><div class="change up">↑ 15%</div></div>
+                        <div class="dash-card"><span class="icon">⭐</span><div class="label">Avg Rating</div><div class="value">4.6</div><div class="change up">234 reviews</div></div>
+                        <div class="dash-card"><span class="icon">🔁</span><div class="label">Repeat Rate</div><div class="value">34%</div><div class="change up">↑ 5%</div></div>
+                    </div>
+                    <div class="chart-container">
+                        <h3 style="font-size:1rem;margin-bottom:10px;">Revenue Trend</h3>
+                        <div class="chart-bars">
+                            ${[25,35,30,50,45,65,85].map((h,i)=>{const m=['Jan','Feb','Mar','Apr','May','Jun','Jul'];return `<div class="chart-bar-group"><div class="chart-bar" style="height:${h}%"></div><div class="label">${m[i]}</div></div>`;}).join("")}
+                        </div>
+                    </div>
+                    <div class="dash-table">
+                        <h3>Top Selling Products</h3>
+                        <table class="data-table">
+                            <thead><tr><th>Product</th><th>Units Sold</th><th>Revenue</th><th>Rating</th></tr></thead>
+                            <tbody>
+                                <tr><td>High Yield Rice Seeds</td><td>180</td><td style="font-weight:700;">${formatPrice(86400)}</td><td>⭐ 4.5</td></tr>
+                                <tr><td>Vegetable Seeds Combo</td><td>140</td><td style="font-weight:700;">${formatPrice(55860)}</td><td>⭐ 4.6</td></tr>
+                                <tr><td>Hybrid Corn Seeds</td><td>100</td><td style="font-weight:700;">${formatPrice(38000)}</td><td>⭐ 4.3</td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "earnings") {
+                el.innerHTML = `
+                    <div class="dash-cards">
+                        <div class="dash-card"><span class="icon">💰</span><div class="label">Total Earnings</div><div class="value">${formatPrice(285000)}</div><div class="change up">After platform fees</div></div>
+                        <div class="dash-card"><span class="icon">📊</span><div class="label">This Month</div><div class="value">${formatPrice(45000)}</div><div class="change up">↑ 18%</div></div>
+                        <div class="dash-card"><span class="icon">⏳</span><div class="label">Pending Payout</div><div class="value">${formatPrice(12000)}</div><div class="change">Next: 1 Sep</div></div>
+                        <div class="dash-card"><span class="icon">💸</span><div class="label">Platform Fees (12%)</div><div class="value">${formatPrice(57000)}</div><div class="change">Total deducted</div></div>
+                    </div>
+                    <div class="dash-table">
+                        <h3>Payout History</h3>
+                        <table class="data-table">
+                            <thead><tr><th>Payout ID</th><th>Period</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+                            <tbody>
+                                <tr><td>PO001</td><td>Jul 2026</td><td style="font-weight:700;">${formatPrice(38000)}</td><td><span class="status-pill status-delivered">Paid</span></td><td>1 Aug</td></tr>
+                                <tr><td>PO002</td><td>Jun 2026</td><td style="font-weight:700;">${formatPrice(32000)}</td><td><span class="status-pill status-delivered">Paid</span></td><td>1 Jul</td></tr>
+                                <tr><td>PO003</td><td>May 2026</td><td style="font-weight:700;">${formatPrice(28000)}</td><td><span class="status-pill status-delivered">Paid</span></td><td>1 Jun</td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "customers") {
+                el.innerHTML = `
+                    <p style="color:var(--text-dim);margin-bottom:16px;">Customers who bought your products</p>
+                    <div class="dash-table">
+                        <table class="data-table">
+                            <thead><tr><th>Customer</th><th>Orders</th><th>Total Spent</th><th>Last Order</th><th>Avg Rating Given</th></tr></thead>
+                            <tbody>
+                                <tr><td>Rajesh Kumar</td><td>14</td><td style="font-weight:700;">${formatPrice(28500)}</td><td>26 Aug</td><td>⭐ 4.8</td></tr>
+                                <tr><td>Sneha Reddy</td><td>8</td><td style="font-weight:700;">${formatPrice(12400)}</td><td>25 Aug</td><td>⭐ 4.5</td></tr>
+                                <tr><td>Arjun Singh</td><td>5</td><td style="font-weight:700;">${formatPrice(18700)}</td><td>25 Aug</td><td>⭐ 4.6</td></tr>
+                                <tr><td>Mahesh Patel</td><td>3</td><td style="font-weight:700;">${formatPrice(4200)}</td><td>24 Aug</td><td>⭐ 4.2</td></tr>
+                                <tr><td>Kiran Desai</td><td>2</td><td style="font-weight:700;">${formatPrice(6800)}</td><td>20 Aug</td><td>⭐ 4.7</td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "reviews") {
+                const sellerReviews = REVIEWS.filter(r => { const p = getProductById(r.productId); return p && p.sellerId === 1; });
+                el.innerHTML = `
+                    <p style="color:var(--text-dim);margin-bottom:16px;">Reviews on your products</p>
+                    <div class="review-grid">
+                        ${sellerReviews.length > 0 ? sellerReviews.map(r => {
+                            const p = getProductById(r.productId);
+                            return `<div class="review-card">
+                                <div class="review-header">
+                                    <div class="review-avatar">${r.userName.charAt(0)}</div>
+                                    <div><h4>${r.userName}</h4><p style="font-size:0.78rem;color:var(--text-dim);">${p?p.name:''}</p></div>
+                                </div>
+                                <div class="review-stars">${renderStars(r.rating)} <span style="color:var(--text-dim);">${r.rating}</span></div>
+                                <p>${r.review}</p>
+                                <p style="font-size:0.75rem;color:var(--text-light);margin-top:6px;">${r.date}</p>
+                            </div>`;
+                        }).join("") : '<p style="color:var(--text-dim);">No reviews yet on your products.</p>'}
+                    </div>`;
+            }
+            else if (section === "coupons") {
+                el.innerHTML = `
+                    <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+                        <p style="color:var(--text-dim);font-size:0.9rem;">Create coupons for your products</p>
+                        <button class="btn btn-primary" onclick="showToast('Create coupon modal would open here','info')">+ Create Coupon</button>
+                    </div>
+                    <div class="dash-table">
+                        <table class="data-table">
+                            <thead><tr><th>Code</th><th>Discount</th><th>Min Order</th><th>Used</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody>
+                                <tr><td style="font-weight:700;color:var(--primary);">GREEN10</td><td>10%</td><td>${formatPrice(500)}</td><td>45 times</td><td><span class="status-pill status-delivered">Active</span></td><td><button class="action-btn edit">Edit</button> <button class="action-btn delete">Disable</button></td></tr>
+                                <tr><td style="font-weight:700;color:var(--primary);">SEEDS50</td><td>₹50 off</td><td>${formatPrice(800)}</td><td>22 times</td><td><span class="status-pill status-delivered">Active</span></td><td><button class="action-btn edit">Edit</button> <button class="action-btn delete">Disable</button></td></tr>
+                                <tr><td style="font-weight:700;color:var(--text-dim);">SUMMER20</td><td>20%</td><td>${formatPrice(1500)}</td><td>0 times</td><td><span class="status-pill status-cancelled">Expired</span></td><td>—</td></tr>
+                            </tbody>
+                        </table>
+                    </div>`;
+            }
+            else if (section === "profile") {
+                el.innerHTML = `
+                    <div class="checkout-form-container" style="max-width:600px;">
+                        <div style="text-align:center;margin-bottom:20px;">
+                            <div style="width:80px;height:80px;background:var(--primary-lighter);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2rem;margin:0 auto 10px;">🏪</div>
+                            <span class="verified-tag">✓ Verified Seller</span>
+                        </div>
+                        <form onsubmit="event.preventDefault(); showToast('Profile updated!','success');">
+                            <div class="form-group"><label>Business Name</label><input type="text" value="GreenGrow Agro"></div>
+                            <div class="form-group"><label>Description</label><textarea rows="3">Leading supplier of high-quality hybrid seeds and agricultural inputs across India.</textarea></div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Phone</label><input type="tel" value="+91 98765 43210"></div>
+                                <div class="form-group"><label>Email</label><input type="email" value="sales@greengrow.in"></div>
+                            </div>
+                            <div class="form-group"><label>Address</label><input type="text" value="Pune, Maharashtra"></div>
+                            <div class="form-group"><label>GST Number</label><input type="text" value="27ABCDE1234F1Z5"></div>
+                            <div class="form-group"><label>Bank Account (for payouts)</label><input type="text" value="XXXX XXXX 4521 - HDFC Bank"></div>
+                            <button type="submit" class="btn btn-primary btn-lg btn-block">Update Profile</button>
+                        </form>
+                    </div>`;
+            }
+        }
+
+        function openEditModal(id) {
+            const p = getProductById(id);
+            if (p) {
+                document.getElementById("edit-name").value = p.name;
+                document.getElementById("edit-price").value = p.price;
+                document.getElementById("edit-stock").value = p.stock;
+                document.getElementById("edit-desc").value = p.description;
+            }
+            document.getElementById("edit-modal").classList.add("show");
+        }
+
+        function deleteSellerProduct(id) {
+            if (confirm("Delete this product?")) {
+                document.getElementById("sprod-" + id).style.display = "none";
+                showToast("Product deleted", "error");
+            }
+        }
+
+        function updateOrderStatus(select) {
+            const row = select.closest("tr");
+            const pill = row.querySelector(".status-pill");
+            const val = select.value.toLowerCase();
+            const classes = { "processing":"status-confirmed", "shipped":"status-shipped", "delivered":"status-delivered", "pending":"status-pending" };
+            pill.className = "status-pill " + (classes[val] || "status-pending");
+            pill.textContent = select.value;
+            showToast("Order status updated to " + select.value, "success");
+        }
+
+        document.addEventListener("DOMContentLoaded", renderSellerPanel);
+    </script>
+</body>
+</html>

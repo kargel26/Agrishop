@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wishlist — AgriMart</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="cart">
+    <div id="site-header"></div>
+
+    <section class="section">
+        <div class="container">
+            <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Wishlist</span></div>
+            <div class="section-head">
+                <div><h2>My Wishlist</h2><p id="wishlist-count"></p></div>
+            </div>
+            <div id="wishlist-content"></div>
+        </div>
+    </section>
+
+    <div id="site-footer"></div>
+
+    <script src="js/app.js"></script>
+    <script src="js/layout.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function() { renderWishlist(); });
+
+        function renderWishlist() {
+            const wl = getWishlist();
+            const content = document.getElementById("wishlist-content");
+
+            if (wl.length === 0) {
+                content.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">❤️</div>
+                        <h3>Your wishlist is empty</h3>
+                        <p>Save your favorite products here for later. Click the heart icon on any product to add it.</p>
+                        <a href="products.html" class="btn btn-primary btn-lg">Browse Products</a>
+                    </div>`;
+                document.getElementById("wishlist-count").textContent = "";
+                return;
+            }
+
+            document.getElementById("wishlist-count").textContent = `${wl.length} item(s) saved`;
+            content.innerHTML = `<div class="product-grid">${wl.map(id => {
+                const p = getProductById(id);
+                if (!p) return "";
+                const discount = getDiscountPercent(p.price, p.mrp);
+                const inStock = p.stock > 0;
+                return `
+                    <div class="product-card">
+                        <div class="product-badge">
+                            ${discount > 0 ? `<span class="badge-tag badge-discount">${discount}% OFF</span>` : ''}
+                            ${p.isOrganic ? `<span class="badge-tag badge-organic">Organic</span>` : ''}
+                        </div>
+                        <div class="wishlist-btn active" onclick="removeFromWishlistView(${p.id})">❤️</div>
+                        <a href="product-detail.html?id=${p.id}" class="product-card-img">${p.emoji}</a>
+                        <div class="product-card-body">
+                            <span class="product-card-brand">${p.brand}</span>
+                            <h3><a href="product-detail.html?id=${p.id}">${p.name}</a></h3>
+                            <div class="product-card-rating">
+                                <span class="rating-stars">${renderStars(p.rating)}</span>
+                                <span class="rating-count">${p.rating} (${p.reviewCount})</span>
+                            </div>
+                            <div class="product-card-price">
+                                <span class="price-current">${formatPrice(p.price)}</span>
+                                <span class="price-old">${formatPrice(p.mrp)}</span>
+                            </div>
+                            <div class="product-card-stock ${inStock ? '' : 'out'}">${inStock ? 'In Stock' : 'Out of Stock'}</div>
+                            <div class="product-card-actions">
+                                <button class="btn btn-primary btn-sm" onclick="moveToCartFromWishlist(${p.id})" ${!inStock ? 'disabled' : ''}>Add to Cart</button>
+                                <button class="btn btn-outline btn-sm" onclick="removeFromWishlistView(${p.id})">Remove</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join("")}</div>`;
+        }
+
+        function removeFromWishlistView(id) {
+            toggleWishlist(id);
+            renderWishlist();
+        }
+
+        function moveToCartFromWishlist(id) {
+            addToCart(id);
+            toggleWishlist(id);
+            renderWishlist();
+        }
+    </script>
+</body>
+</html>
